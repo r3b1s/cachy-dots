@@ -2,8 +2,9 @@
 # Opt-in installer for Sunshine (https://github.com/LizardByte/Sunshine):
 # a self-hosted GameStream host for Moonlight.
 #
-# Tailored strictly to the two supported distributions:
+# Tailored strictly to the three supported distributions:
 #   - CachyOS: installs strictly from `cachyos/sunshine` (no fallbacks).
+#   - Omarchy: installs strictly from `omarchy/sunshine` (no fallbacks).
 #   - Arch Linux: adds LizardByte's official pacman repo and installs strictly
 #     from `lizardbyte/sunshine` (no fallbacks).
 #
@@ -39,17 +40,19 @@ for arg in "$@"; do
     case "$arg" in
         --remove)     remove=1 ;;
         -n|--dry-run) dry=1 ;;
-        -h|--help)    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)    sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
 
-command -v pacman >/dev/null || { echo "pacman not found: this is for Arch/CachyOS systems" >&2; exit 1; }
+command -v pacman >/dev/null || { echo "pacman not found: this is for Arch/CachyOS/Omarchy systems" >&2; exit 1; }
 
-# Distro check: CachyOS vs Arch Linux
-is_cachyos=0
-if grep -qx 'ID=cachyos' /etc/os-release 2>/dev/null || pacman-conf --repo-list 2>/dev/null | grep -qx 'cachyos'; then
-    is_cachyos=1
+# Distro check: CachyOS vs Omarchy vs Arch Linux
+distro="arch"
+if grep -qxE 'ID="?cachyos"?' /etc/os-release 2>/dev/null || pacman-conf --repo-list 2>/dev/null | grep -qx 'cachyos'; then
+    distro="cachyos"
+elif grep -qxE 'ID="?omarchy"?' /etc/os-release 2>/dev/null || [ -f /usr/share/omarchy/version ] || [ -f "$HOME/.local/share/omarchy/version" ]; then
+    distro="omarchy"
 fi
 
 user_service_dst="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sunshine.service"
@@ -123,13 +126,20 @@ fi
 # -----------------------------------------------------------------------------
 # Installation
 # -----------------------------------------------------------------------------
-if [ "$is_cachyos" = 1 ]; then
+if [ "$distro" = "cachyos" ]; then
     say "Detected CachyOS: installing exclusively from 'cachyos/sunshine'..."
     if ! pacman-conf --repo-list 2>/dev/null | grep -qx 'cachyos'; then
         warn "cachyos repository not found in $PACMAN_CONF; refusing to fall back"
         exit 1
     fi
     run $SUDO pacman -S --needed --noconfirm cachyos/sunshine
+elif [ "$distro" = "omarchy" ]; then
+    say "Detected Omarchy: installing exclusively from 'omarchy/sunshine'..."
+    if ! pacman-conf --repo-list 2>/dev/null | grep -qx 'omarchy'; then
+        warn "omarchy repository not found in $PACMAN_CONF; refusing to fall back"
+        exit 1
+    fi
+    run $SUDO pacman -S --needed --noconfirm omarchy/sunshine
 else
     say "Detected vanilla Arch Linux: configuring LizardByte's official pacman repository..."
     repo_listed=0
